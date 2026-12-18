@@ -52,12 +52,86 @@ Deno.serve(async (req: Request) => {
     const token=Deno.env.get("TMDB_READ_ACCESS_TOKEN");
     if(!token) return reply(503,{error:"TMDB token is not configured"});
     const body=await req.json();
+    if(body?.action==="archive_search") {
+      const title=typeof body.title==="string"?body.title.trim().slice(0,180):"";
+      if(title.length<2) return reply(400,{error:"Enter a title with at least 2 characters"});
+      const [moviesEn,showsEn,moviesRu,showsRu,rutubeResponse]=await Promise.all([
+        tmdb("/search/movie",token,{query:title,include_adult:"false",language:"en-US",page:"1"}),
+        tmdb("/search/tv",token,{query:title,include_adult:"false",language:"en-US",page:"1"}),
+        tmdb("/search/movie",token,{query:title,include_adult:"false",language:"ru-RU",page:"1"}).catch(()=>({results:[]})),
+        tmdb("/search/tv",token,{query:title,include_adult:"false",language:"ru-RU",page:"1"}).catch(()=>({results:[]})),
+        fetch("https://rutube.ru/api/search/video/?query="+encodeURIComponent(title)+"&page=1&limit=20&format=json",{
+          headers:{Accept:"application/json","User-Agent":"Mozilla/5.0 KinoLab metadata importer"},
+          signal:AbortSignal.timeout(12000)
+        }).catch(()=>null)
+      ]);
+      const normalized=(items:Record<string,unknown>[],kind:"movie"|"tv")=>items.map(item=>({
+        id:item.id,media_type:kind,title:item.title??item.name??"",
+        original_title:item.original_title??item.original_name??"",
+        overview:item.overview??"",release_date:item.release_date??item.first_air_date??"",
+        poster_path:item.poster_path??null,vote_average:item.vote_average??0,
+        popularity:item.popularity??0
+      }));
+      const uniqueTmdb=new Map<string,Record<string,unknown>>();
+      for(const item of [
+        ...normalized(moviesEn.results||[],"movie"),...normalized(showsEn.results||[],"tv"),
+        ...normalized(moviesRu.results||[],"movie"),...normalized(showsRu.results||[],"tv")
+      ]) uniqueTmdb.set(item.media_type+":"+item.id,item);
+      const tmdbMatches=[...uniqueTmdb.values()]
+        .sort((a,b)=>Number(b.popularity||0)-Number(a.popularity||0)).slice(0,12);
+      let rutubeMatches:Record<string,unknown>[]=[];
+      let rutubeError:string|null=null;
+      if(rutubeResponse?.ok) {
+        const data=await rutubeResponse.json().catch(()=>({}));
+        const results=Array.isArray(data?.results)?data.results:[];
+        const seen=new Set<string>();
+        rutubeMatches=results.map((item:Record<string,unknown>)=>{
+          const raw=String(item.video_url||item.url||"");
+          const fromUrl=raw.match(/rutube\\.ru\\/(?:video|play\\/embed)\\/([a-f0-9]{32})/i)?.[1];
+          const id=String(item.id||fromUrl||"").toLowerCase();
+          const safeId=/^[a-f0-9]{32}$/.test(id)?id:null;
+          if(!safeId||seen.has(safeId)) return null;
+          seen.add(safeId);
+          return {
+            id:safeId,title:String(item.title||"").slice(0,240),
+            description:String(item.description||"").slice(0,500),
+            thumbnail_url:typeof item.thumbnail_url==="string"&&item.thumbnail_url.startsWith("https://")?item.thumbnail_url:null,
+            channel:String(item.author?.name||item.author_name||"").slice(0,160),
+            url:"https://rutube.ru/video/"+safeId+"/",
+            embed_url:"https://rutube.ru/play/embed/"+safeId
+          };
+        }).filter(Boolean).slice(0,12);
+      } else {
+        rutubeError="Rutube search is temporarily unavailable. Try again or use the Rutube URL importer.";
+      }
+      return reply(200,{tmdbMatches,rutubeMatches,rutubeError});
+    }
+    if(body?.action==="rutube_details") {
+      const id=String(body.id||"").toLowerCase();
+      if(!/^[a-f0-9]{32}$/.test(id)) return reply(400,{error:"Invalid Rutube video ID"});
+      const response=await fetch("https://rutube.ru/api/video/"+id+"/?format=json",{
+        headers:{Accept:"application/json","User-Agent":"Mozilla/5.0 KinoLab metadata importer"},
+        signal:AbortSignal.timeout(10000)
+      });
+      if(!response.ok) return reply(422,{error:"Rutube video is unavailable or private"});
+      const video=await response.json();
+      const title=typeof video?.title==="string"?video.title.trim().slice(0,240):"";
+      if(!title) return reply(422,{error:"Rutube did not return a valid video title"});
+      return reply(200,{rutube:{
+        id,title,description:typeof video.description==="string"?video.description.slice(0,5000):"",
+        embed_url:"https://rutube.ru/play/embed/"+id,
+        thumbnail_url:typeof video.thumbnail_url==="string"&&video.thumbnail_url.startsWith("https://")?video.thumbnail_url:null,
+        channel:typeof video.author?.name==="string"?video.author.name.slice(0,160):null
+      }});
+    }
     if(body?.action==="details") {
       const kind=body.media_type==="tv"?"tv":"movie";
       const id=Number(body.id);
       if(!Number.isSafeInteger(id)||id<=0) return reply(400,{error:"Invalid TMDB ID"});
       const en=await tmdb("/"+kind+"/"+id,token,{language:"en-US"});
-      const [ru,hy]=await Promise.all([
+      const [ru,hy,videos]=await Promise.all([
+        tmdb("/"+kind+"/"+id+"/videos",token,{language:"en-US"}).catch(()=>({results:[]})),
+
         tmdb("/"+kind+"/"+id,token,{language:"ru-RU"}).catch(()=>en),
         tmdb("/"+kind+"/"+id,token,{language:"hy-AM"}).catch(()=>en),
       ]);
@@ -70,6 +144,8 @@ Deno.serve(async (req: Request) => {
         overview_en:en.overview||"",overview_ru:ru.overview||"",overview_hy:hy.overview||"",
         release_date:release,genres,poster_path:en.poster_path? "https://image.tmdb.org/t/p/w500"+en.poster_path:"",
         backdrop_path:en.backdrop_path? "https://image.tmdb.org/t/p/w1280"+en.backdrop_path:"",
+        trailer_url:(videos.results||[]).find((v:Record<string,unknown>)=>v.site==="YouTube"&&v.type==="Trailer"&&v.official)?.key
+          ? "https://www.youtube.com/watch?v="+(videos.results||[]).find((v:Record<string,unknown>)=>v.site==="YouTube"&&v.type==="Trailer"&&v.official).key : "",
         tmdb_id:id,
       }});
     }
