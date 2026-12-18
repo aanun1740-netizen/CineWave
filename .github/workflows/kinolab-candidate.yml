@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'kinolab-next/**'
+      - 'supabase/functions/**'
       - 'index.html'
       - 'admin/index.html'
       - 'assets/**'
@@ -28,8 +29,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - run: npm test
       - run: npm run build
-      - name: Verify that the Pages root serves the tested storefront and Studio build
-        run: node scripts/verify-pages-bundle.mjs dist ..
+      - name: Verify that the candidate storefront and Studio reference files in this build
+        run: node scripts/verify-build-assets.mjs dist
       - name: Install Chrome for read-only public production browser smoke tests
         run: npx playwright install --with-deps chrome
       - name: Test catalog, real public artwork, language and admin login gate (no credentials)
