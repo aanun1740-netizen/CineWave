@@ -130,10 +130,9 @@ Deno.serve(async (req: Request) => {
       if(!Number.isSafeInteger(id)||id<=0) return reply(400,{error:"Invalid TMDB ID"});
       const en=await tmdb("/"+kind+"/"+id,token,{language:"en-US"});
       const [ru,hy,videos]=await Promise.all([
-        tmdb("/"+kind+"/"+id+"/videos",token,{language:"en-US"}).catch(()=>({results:[]})),
-
         tmdb("/"+kind+"/"+id,token,{language:"ru-RU"}).catch(()=>en),
         tmdb("/"+kind+"/"+id,token,{language:"hy-AM"}).catch(()=>en),
+        tmdb("/"+kind+"/"+id+"/videos",token,{language:"en-US"}).catch(()=>({results:[]})),
       ]);
       const genres=Array.isArray(en.genres)?en.genres.map((g:Record<string,unknown>)=>g.name).filter((v:unknown)=>typeof v==="string"):[];
       const release=String(en.release_date||en.first_air_date||"");
