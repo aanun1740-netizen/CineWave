@@ -49,7 +49,7 @@ async function loadArchive() {
   fireEvent.change(screen.getByLabelText("Choose db.json"),{target:{files:[file]}});
   await screen.findByText("Example Film");
   await fireEvent.click(screen.getByRole("button",{name:"Search TMDB + Rutube"}));
-  await screen.findByText("TMDB #123");
+  await screen.findByText(/TMDB #123/);
 }
 
 describe("ArchiveImporter",()=>{
