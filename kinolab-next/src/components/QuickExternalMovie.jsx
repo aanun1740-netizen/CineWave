@@ -248,9 +248,11 @@ export default function QuickExternalMovie({language,onChange,mode="external"}) 
       }
       if(!result.data?.length)throw Error("No record was saved. Check your administrator access.");
       resetEditor();
-      setNotice(editingRow?t.updated:cleanSeries
-        ? ({hy:"Սերիալը պահպանվեց և հրապարակվեց։",ru:"Сериал сохранён и опубликован.",en:"Series saved and published."}[language])
-        : t.success);
+      setNotice(editingRow?t.updated:rutubeDraft
+        ? ({hy:"Ներմուծված գրառումը պահպանվեց որպես չհրապարակված սևագիր։",ru:"Импортированная запись сохранена как неопубликованный черновик.",en:"Imported entry saved as an unpublished draft."}[language])
+        : cleanSeries
+          ? ({hy:"Սերիալը պահպանվեց և հրապարակվեց։",ru:"Сериал сохранён и опубликован.",en:"Series saved and published."}[language])
+          : t.success);
       await refreshList();
     } catch(error) {setNotice(error?.message||String(error));}
     finally {setBusy(false);}
