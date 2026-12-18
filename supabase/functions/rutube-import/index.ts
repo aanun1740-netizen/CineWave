@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
-  "Access-Control-Allow-Origin": "https://www.kinolabmovies.com",
+  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json; charset=utf-8",
@@ -39,8 +39,8 @@ async function requireAdmin(req: Request) {
   const supabase = createClient(url,key,{global:{headers:{Authorization:"Bearer "+jwt}},auth:{persistSession:false,autoRefreshToken:false}});
   const {data:userData,error:userError}=await supabase.auth.getUser(jwt);
   if(userError||!userData.user) throw Object.assign(new Error("Invalid session"),{status:401});
-  const {data,isAdminError}=await supabase.rpc("cinewave_is_admin");
-  if(isAdminError||data!==true) throw Object.assign(new Error("Administrator access required"),{status:403});
+  const {data,error:adminError}=await supabase.rpc("cinewave_is_admin");
+  if(adminError||data!==true) throw Object.assign(new Error("Administrator access required"),{status:403});
 }
 Deno.serve(async (req: Request) => {
   if(req.method==="OPTIONS") return new Response("ok",{headers:cors});
@@ -56,10 +56,10 @@ Deno.serve(async (req: Request) => {
       const kind=body.media_type==="tv"?"tv":"movie";
       const id=Number(body.id);
       if(!Number.isSafeInteger(id)||id<=0) return reply(400,{error:"Invalid TMDB ID"});
-      const [en,ru,hy]=await Promise.all([
-        tmdb("/"+kind+"/"+id,token,{language:"en-US"}),
-        tmdb("/"+kind+"/"+id,token,{language:"ru-RU"}),
-        tmdb("/"+kind+"/"+id,token,{language:"hy-AM"}),
+      const en=await tmdb("/"+kind+"/"+id,token,{language:"en-US"});
+      const [ru,hy]=await Promise.all([
+        tmdb("/"+kind+"/"+id,token,{language:"ru-RU"}).catch(()=>en),
+        tmdb("/"+kind+"/"+id,token,{language:"hy-AM"}).catch(()=>en),
       ]);
       const genres=Array.isArray(en.genres)?en.genres.map((g:Record<string,unknown>)=>g.name).filter((v:unknown)=>typeof v==="string"):[];
       const release=String(en.release_date||en.first_air_date||"");
