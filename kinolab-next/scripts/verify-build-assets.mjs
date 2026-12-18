@@ -11,7 +11,10 @@ for(const entry of entries){
     .filter(value=>!/^([a-z]+:|#|\/\/)/i.test(value));
   if(!refs.length)throw Error(entry+" contains no local asset references");
   for(const ref of refs){
-    const target=resolve(root,entry.includes("/")?entry.slice(0,entry.lastIndexOf("/")):".",decodeURIComponent(ref));
+    const clean=decodeURIComponent(ref.split(/[?#]/)[0]);
+    const target=clean.startsWith("/")
+      ? resolve(root,"."+clean)
+      : resolve(root,entry.includes("/")?entry.slice(0,entry.lastIndexOf("/")):".",clean);
     if(target!==root&&!target.startsWith(root+sep))throw Error("Asset path escapes build: "+ref);
     try{await access(target);}catch{throw Error(entry+" references missing build asset: "+ref);}
     checked++;
