@@ -271,7 +271,7 @@ export default function QuickExternalMovie({language,onChange,mode="external"}) 
     form.elements.namedItem("terms_confirmed").checked=false;
     if(details.media_type==="tv") {
       setEpisodeError(null);
-      form.elements.namedItem("episode_urls").value="";
+      form.elements.namedItem("episode_urls").value="1/1 "+details.external_watch_url;
     }
     setEditingRow(null);
     setDuplicateRow(null);
@@ -334,9 +334,9 @@ export default function QuickExternalMovie({language,onChange,mode="external"}) 
         </label>
         <label>{t.trailer}<input name="trailer_url" type="url" maxLength="2048" placeholder="https://www.youtube.com/watch?v=..."/></label>
       </div>
-      <label className="check"><input name="terms_confirmed" type="checkbox" required />{t.terms}</label>
+      <label className="check"><input name="terms_confirmed" type="checkbox" required={!rutubeDraft} />{t.terms}</label>
       <div className="form-actions">
-        <button type="submit" className="primary" disabled={busy||uploading}>{busy?t.saving:uploading?t.uploading:editingRow?t.saveEdit:t.submit}</button>
+        <button type="submit" className="primary" disabled={busy||uploading}>{busy?t.saving:uploading?t.uploading:editingRow?t.saveEdit:rutubeDraft?({hy:"Պահպանել որպես սևագիր",ru:"Сохранить как черновик",en:"Save as draft"}[language]):t.submit}</button>
         {editingRow && <button type="button" className="secondary" onClick={resetEditor} disabled={busy||uploading}>{t.cancel}</button>}
         {!cleanSeries && <button type="button" className="secondary" onClick={()=>{const input=formRef.current?.elements.namedItem("external_watch_url");const url=normalizeAdminWatchInput(input?.value?.trim(),mode);if(url && allowed(url)){input.value=url;window.open(url,"_blank","noopener,noreferrer");}else setNotice(({hy:"Մուտքագրիր ճիշտ HTTPS հղում կամ աջակցվող iframe կոդ։",ru:"Укажите корректный HTTPS URL или поддерживаемый iframe-код.",en:"Enter a valid HTTPS URL or supported iframe code."}[language]));}}>{({hy:"Փորձարկել հղումը",ru:"Проверить ссылку",en:"Test link"}[language])}</button>}
         {cleanSeries && <button type="button" className="secondary" onClick={testFirstEpisode}>{({hy:"Փորձարկել առաջին սերիան",ru:"Проверить первую серию",en:"Test first episode"}[language])}</button>}
