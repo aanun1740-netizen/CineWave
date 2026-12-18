@@ -46,6 +46,7 @@ beforeEach(()=>{
 
 async function loadArchive() {
   const file=new File([JSON.stringify({films:[{id:1,title:"Example Film"}]})],"db.json",{type:"application/json"});
+  Object.defineProperty(file,"text",{value:async()=>JSON.stringify({films:[{id:1,title:"Example Film"}]})});
   fireEvent.change(screen.getByLabelText("Choose db.json"),{target:{files:[file]}});
   await screen.findByText("Example Film");
   await fireEvent.click(screen.getByRole("button",{name:"Search TMDB + Rutube"}));
