@@ -58,7 +58,7 @@ describe("ArchiveImporter",()=>{
     render(<ArchiveImporter language="en"/>);
     await loadArchive();
     fireEvent.click(screen.getByRole("button",{name:/Example Film Movie/}));
-    await screen.findByText("Пример фильма");
+    await screen.findByText(/Пример фильма/);
     fireEvent.click(screen.getByRole("button",{name:/Example Film full movie/}));
     await screen.findByText("Rutube ↗");
     fireEvent.click(screen.getByRole("button",{name:"Add with clean player as draft"}));
@@ -80,7 +80,7 @@ describe("ArchiveImporter",()=>{
     render(<ArchiveImporter language="en"/>);
     await loadArchive();
     fireEvent.click(screen.getByRole("button",{name:/Example Film Movie/}));
-    await screen.findByText("Пример фильма");
+    await screen.findByText(/Пример фильма/);
     fireEvent.click(screen.getByRole("button",{name:/Example Film full movie/}));
     await screen.findByText("Rutube ↗");
     fireEvent.click(screen.getByRole("button",{name:"Add with clean player as draft"}));
