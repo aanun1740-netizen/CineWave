@@ -80,16 +80,24 @@ Deno.serve(async (req: Request) => {
     const video=await response.json();
     const title=typeof video?.title==="string"?video.title.trim().slice(0,250):"";
     if(!title) return reply(422,{error:"Rutube did not return a video title"});
-    const [movies,shows]=await Promise.all([
+    const [moviesEn,showsEn,moviesRu,showsRu]=await Promise.all([
       tmdb("/search/movie",token,{query:title,include_adult:"false",language:"en-US",page:"1"}),
       tmdb("/search/tv",token,{query:title,include_adult:"false",language:"en-US",page:"1"}),
+      tmdb("/search/movie",token,{query:title,include_adult:"false",language:"ru-RU",page:"1"}).catch(()=>({results:[]})),
+      tmdb("/search/tv",token,{query:title,include_adult:"false",language:"ru-RU",page:"1"}).catch(()=>({results:[]})),
     ]);
-    const normalize=(items:Record<string,unknown>[],kind:"movie"|"tv")=>items.slice(0,5).map(item=>({
+    const normalize=(items:Record<string,unknown>[],kind:"movie"|"tv")=>items.map(item=>({
       id:item.id,media_type:kind,title:item.title??item.name??"",
       original_title:item.original_title??item.original_name??"",
       overview:item.overview??"",release_date:item.release_date??item.first_air_date??"",
       poster_path:item.poster_path??null,
     }));
+    const unique=new Map<string,Record<string,unknown>>();
+    for(const item of [
+      ...normalize(moviesEn.results||[],"movie"),...normalize(showsEn.results||[],"tv"),
+      ...normalize(moviesRu.results||[],"movie"),...normalize(showsRu.results||[],"tv"),
+    ]) unique.set(item.media_type+":"+item.id,item);
+    const matches=[...unique.values()].slice(0,12);
     return reply(200,{rutube:{
       id,title,description:typeof video.description==="string"?video.description.slice(0,5000):"",
       thumbnail_url:typeof video.thumbnail_url==="string"&&video.thumbnail_url.startsWith("https://")?video.thumbnail_url:null,
@@ -97,7 +105,7 @@ Deno.serve(async (req: Request) => {
       published_at:video.created_ts??video.publication_ts??null,
       channel:typeof video.author?.name==="string"?video.author.name.slice(0,200):null,
       embed_url:"https://rutube.ru/play/embed/"+id,
-    },matches:[...normalize(movies.results||[],"movie"),...normalize(shows.results||[],"tv")],
+    },matches,
     notice:"Metadata suggestions only. Imported entries must remain drafts until rights are verified."});
   }catch(error){
     const e=error as Error & {status?:number};
