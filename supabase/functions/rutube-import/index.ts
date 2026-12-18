@@ -87,8 +87,9 @@ Deno.serve(async (req: Request) => {
         const seen=new Set<string>();
         rutubeMatches=results.map((item:Record<string,unknown>)=>{
           const raw=String(item.video_url||item.url||"");
-          const fromUrl=raw.match(/rutube\\.ru\\/(?:video|play\\/embed)\\/([a-f0-9]{32})/i)?.[1];
-          const id=String(item.id||fromUrl||"").toLowerCase();
+          const fromUrl=raw.match(/rutube\.ru\/(?:video|play\/embed)\/([a-f0-9]{32})/i)?.[1];
+          const candidateId=[item.id,item.video_id,fromUrl].find(value=>typeof value==="string"&&/^[a-f0-9]{32}$/i.test(value));
+          const id=String(candidateId||"").toLowerCase();
           const safeId=/^[a-f0-9]{32}$/.test(id)?id:null;
           if(!safeId||seen.has(safeId)) return null;
           seen.add(safeId);
