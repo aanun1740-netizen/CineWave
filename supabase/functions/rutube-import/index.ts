@@ -55,11 +55,13 @@ Deno.serve(async (req: Request) => {
     if(body?.action==="archive_search") {
       const title=typeof body.title==="string"?body.title.trim().slice(0,180):"";
       if(title.length<2) return reply(400,{error:"Enter a title with at least 2 characters"});
-      const [moviesEn,showsEn,moviesRu,showsRu,rutubeResponse]=await Promise.all([
+      const [moviesEn,showsEn,moviesRu,showsRu,moviesHy,showsHy,rutubeResponse]=await Promise.all([
         tmdb("/search/movie",token,{query:title,include_adult:"false",language:"en-US",page:"1"}),
         tmdb("/search/tv",token,{query:title,include_adult:"false",language:"en-US",page:"1"}),
         tmdb("/search/movie",token,{query:title,include_adult:"false",language:"ru-RU",page:"1"}).catch(()=>({results:[]})),
         tmdb("/search/tv",token,{query:title,include_adult:"false",language:"ru-RU",page:"1"}).catch(()=>({results:[]})),
+        tmdb("/search/movie",token,{query:title,include_adult:"false",language:"hy-AM",page:"1"}).catch(()=>({results:[]})),
+        tmdb("/search/tv",token,{query:title,include_adult:"false",language:"hy-AM",page:"1"}).catch(()=>({results:[]})),
         fetch("https://rutube.ru/api/search/video/?query="+encodeURIComponent(title)+"&page=1&limit=20&format=json",{
           headers:{Accept:"application/json","User-Agent":"Mozilla/5.0 KinoLab metadata importer"},
           signal:AbortSignal.timeout(12000)
@@ -75,7 +77,8 @@ Deno.serve(async (req: Request) => {
       const uniqueTmdb=new Map<string,Record<string,unknown>>();
       for(const item of [
         ...normalized(moviesEn.results||[],"movie"),...normalized(showsEn.results||[],"tv"),
-        ...normalized(moviesRu.results||[],"movie"),...normalized(showsRu.results||[],"tv")
+        ...normalized(moviesRu.results||[],"movie"),...normalized(showsRu.results||[],"tv"),
+        ...normalized(moviesHy.results||[],"movie"),...normalized(showsHy.results||[],"tv")
       ]) uniqueTmdb.set(item.media_type+":"+item.id,item);
       const tmdbMatches=[...uniqueTmdb.values()]
         .sort((a,b)=>Number(b.popularity||0)-Number(a.popularity||0)).slice(0,12);
