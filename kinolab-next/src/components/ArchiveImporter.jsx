@@ -71,7 +71,8 @@ export default function ArchiveImporter({ language }) {
   const selectedFilm=useMemo(()=>films.find(f=>f.id===selected),[films,selected]);
 
   async function loadArchive(event) {
-    const file=event.currentTarget.files?.[0];
+    const input=event.currentTarget;
+    const file=input.files?.[0];
     if(!file)return;
     setStatus("");setSearchInfo("");
     try {
@@ -89,7 +90,7 @@ export default function ArchiveImporter({ language }) {
       setTmdbMatches([]);setRutubeMatches([]);setProgress({done:0,total:rows.length});
       setStatus(rows.length+" titles loaded");
     }catch(error){setStatus(t.error+": "+(error?.message||String(error)));}
-    event.currentTarget.value="";
+    input.value="";
   }
 
   async function searchTitle(row) {
