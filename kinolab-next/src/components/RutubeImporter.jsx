@@ -67,12 +67,12 @@ export default function RutubeImporter({language,onApply}) {
   }
   return <section className="panel" style={{borderColor:"#d4f45855"}}>
     <h2>{t.title}</h2><p className="hint">{t.help}</p>
-    <form onSubmit={scan} className="form-grid" style={{alignItems:"end"}}>
+    <div className="form-grid" style={{alignItems:"end"}}>
       <label style={{gridColumn:"1 / -1"}}>Rutube URL
         <input type="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder={t.placeholder} required maxLength={2048}/>
       </label>
-      <div><button className="primary" type="submit" disabled={loading}>{loading?t.loading:t.scan}</button></div>
-    </form>
+      <div><button className="primary" type="button" onClick={scan} disabled={loading}>{loading?t.loading:t.scan}</button></div>
+    </div>
     {notice&&<p role="status" className="hint">{notice}</p>}
     {rutube&&<div className="panel" style={{display:"flex",gap:16,alignItems:"flex-start",margin:"16px 0"}}>
       {rutube.thumbnail_url&&<img src={rutube.thumbnail_url} alt="" loading="lazy" style={{width:110,maxHeight:150,objectFit:"cover",borderRadius:8}}/>}
