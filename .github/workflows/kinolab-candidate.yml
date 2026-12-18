@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'kinolab-next/**'
+      - 'supabase/functions/**'
       - 'index.html'
       - 'admin/index.html'
       - 'assets/**'

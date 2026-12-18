@@ -5,6 +5,7 @@ import { normalizeAdminWatchInput } from "../services/watch-input";
 import { parseCleanSeriesEpisodes } from "../services/clean-series";
 import { cleanSeriesErrorMessage } from "../services/clean-series-errors";
 import { trailerEmbedUrl } from "../services/trailer";
+import RutubeImporter from "./RutubeImporter";
 
 const labels = {
   hy: {heading:"Ավելացնել ֆիլմ կամ սերիալ՝ արտաքին հղումով",type:"Տեսակ",movie:"Ֆիլմ",series:"Սերիալ",episodes:"Լրացուցիչ սերիաների հղումներ (յուրաքանչյուր տողում՝ մեկ հղում)",seriesHint:"Առաջին սերիայի հղումը գրիր դիտման դաշտում, իսկ մյուսները՝ այստեղ։ Օգտագործիր նույն սերիալի համար NextEmbed-ի /tv/ID/սեզոն/սերիա հասցեները։",badEpisodes:"Սերիաների հղումները պետք է լինեն նույն սերիալի ճիշտ HTTPS հասցեներ՝ առանց կրկնության (առավելագույնը 200)։", title:"Ֆիլմի անուն", titleRu:"Ռուսերեն անուն (ըստ ցանկության)",titleHy:"Հայերեն անուն (ըստ ցանկության)",genre:"Ժանրեր (ստորակետերով)",year:"Թողարկման տարեթիվ",trailer:"Թրեյլերի հղում (YouTube կամ Vimeo, ըստ ցանկության)",poster:"Նկարի HTTPS հղում",choose:"Ընտրել նկար համակարգչից",uploading:"Նկարը վերբեռնվում է…",uploaded:"Նկարը վերբեռնվեց։ Այժմ կարող ես պահպանել ֆիլմը։",preview:"Ընտրված պաստառ",descriptionEn:"Նկարագրություն՝ անգլերեն (EN)",descriptionRu:"Նկարագրություն՝ ռուսերեն (RU)",descriptionHy:"Նկարագրություն՝ հայերեն (HY)",url:"Դիտման արտաքին հղում",terms:"Հաստատում եմ, որ ստուգել եմ արտաքին կայքի հղումների տարածման պայմանները և այս հղումը թույլատրված է հրապարակել",submit:"Պահպանել և հրապարակել",saving:"Պահպանվում է…",success:"Ֆիլմը պահպանվեց և հրապարակվեց արտաքին հղումով։ Թարմացրու գլխավոր էջը՝ ստուգելու համար։",duplicate:"Այս արտաքին հղումով ֆիլմն արդեն գոյություն ունի։",intro:"Մուտքագրիր ֆիլմի տվյալներն ու արտաքին էջի հասցեն։ «Դիտել» կոճակը նոր ներդիրում կբացի արտաքին կայքը․ KinoLab-ը ֆիլմը չի վերահեռարձակում։", list:"Արտաքին հղումով ավելացված ֆիլմեր", refresh:"Թարմացնել ցանկը", remove:"Ջնջել", hide:"Հեռացնել կայքից", show:"Հրապարակել", confirmDelete:"Վերջնական ջնջե՞լ այս ֆիլմը։", empty:"Արտաքին հղումով ավելացված ֆիլմեր չկան։", deleted:"Ֆիլմը ջնջվեց արտաքին կատալոգից։", hidden:"Ֆիլմը հեռացվեց հանրային կայքից։", shown:"Ֆիլմը կրկին հրապարակվեց։",edit:"Խմբագրել",cancel:"Չեղարկել",saveEdit:"Պահպանել փոփոխությունները",updated:"Ֆիլմի փոփոխությունները պահպանվեցին։",editing:"Խմբագրվում է՝ "},
@@ -48,6 +49,7 @@ export default function QuickExternalMovie({language,onChange,mode="external"}) 
   const [mediaType,setMediaType]=useState("movie");
   const cleanSeries = clean && mediaType === "tv";
   const [episodeError, setEpisodeError] = useState(null);
+  const [rutubeDraft, setRutubeDraft] = useState(false);
   const formRef=useRef(null);
   async function refreshList() {
     setListLoading(true);
@@ -64,6 +66,7 @@ export default function QuickExternalMovie({language,onChange,mode="external"}) 
   useEffect(()=>{refreshList();},[]);
   function resetEditor() {
     setEpisodeError(null);
+    setRutubeDraft(false);
     formRef.current?.reset();
     setPosterUrl("");
     setEditingRow(null);
@@ -196,7 +199,7 @@ export default function QuickExternalMovie({language,onChange,mode="external"}) 
       setNotice(({hy:"Թրեյլերի համար օգտագործիր YouTube-ի կամ Vimeo-ի ճիշտ HTTPS հղում։",ru:"Для трейлера укажите корректную HTTPS-ссылку YouTube или Vimeo.",en:"Use a valid HTTPS YouTube or Vimeo trailer link."}[language]));return;
     }
     if(!allowed(url)){setNotice(({hy:"Գրիր ճիշտ HTTPS դիտման հղում։",ru:"Укажите правильную HTTPS-ссылку для просмотра.",en:"Enter a valid HTTPS watch link."}[language]));return;}
-    if(!form.elements.terms_confirmed.checked){setNotice(t.terms);return;}
+    if(!form.elements.terms_confirmed.checked && !rutubeDraft){setNotice(t.terms);return;}
     const year=Number(v.year);
     if(!/^\d{4}$/.test(String(v.year||""))||!Number.isInteger(year)||year<1888||year>2100){
       setNotice(({hy:"Գրիր ճիշտ տարեթիվ (1888–2100)։",ru:"Введите правильный год (1888–2100).",en:"Enter a valid year (1888–2100)."}[language]));return;
@@ -222,8 +225,8 @@ export default function QuickExternalMovie({language,onChange,mode="external"}) 
         trailer_url:trailer||null,
         external_watch_url:url,
         playback_mode:clean ? "clean" : "external",
-        terms_confirmed:true,
-        is_published:editingRow ? editingRow.is_published : true
+        terms_confirmed:rutubeDraft ? false : true,
+        is_published:editingRow ? editingRow.is_published : !rutubeDraft
       };
       const result=editingRow
         ? await client.from("kinolab_external_catalog").update(payload).eq("id",editingRow.id).select("id")
@@ -245,15 +248,42 @@ export default function QuickExternalMovie({language,onChange,mode="external"}) 
       }
       if(!result.data?.length)throw Error("No record was saved. Check your administrator access.");
       resetEditor();
-      setNotice(editingRow?t.updated:cleanSeries
-        ? ({hy:"Սերիալը պահպանվեց և հրապարակվեց։",ru:"Сериал сохранён и опубликован.",en:"Series saved and published."}[language])
-        : t.success);
+      setNotice(editingRow?t.updated:rutubeDraft
+        ? ({hy:"Ներմուծված գրառումը պահպանվեց որպես չհրապարակված սևագիր։",ru:"Импортированная запись сохранена как неопубликованный черновик.",en:"Imported entry saved as an unpublished draft."}[language])
+        : cleanSeries
+          ? ({hy:"Սերիալը պահպանվեց և հրապարակվեց։",ru:"Сериал сохранён и опубликован.",en:"Series saved and published."}[language])
+          : t.success);
       await refreshList();
     } catch(error) {setNotice(error?.message||String(error));}
     finally {setBusy(false);}
   }
+  function applyRutubeImport(details) {
+    const form=formRef.current;
+    if(!form)return;
+    for(const name of ["title_en","title_ru","title_hy","overview_en","overview_ru","overview_hy","external_watch_url"]) {
+      const field=form.elements.namedItem(name);
+      if(field)field.value=details[name]||"";
+    }
+    const year=String(details.release_date||"").slice(0,4);
+    form.elements.namedItem("year").value=/^\d{4}$/.test(year)?Number(year):"";
+    form.elements.namedItem("genres").value=Array.isArray(details.genres)?details.genres.join(", "):"";
+    form.elements.namedItem("media_type").value=details.media_type==="tv"?"tv":"movie";
+    setMediaType(details.media_type==="tv"?"tv":"movie");
+    setPosterUrl(details.poster_path||"");
+    form.elements.namedItem("terms_confirmed").checked=false;
+    if(details.media_type==="tv") {
+      setEpisodeError(null);
+      form.elements.namedItem("episode_urls").value="1/1 "+details.external_watch_url;
+    }
+    setEditingRow(null);
+    setDuplicateRow(null);
+    setRutubeDraft(true);
+    setNotice(({hy:"TMDB տվյալները լրացվեցին։ Պահպանելիս գրառումը կմնա չհրապարակված սևագիր։",ru:"Данные TMDB заполнены. При сохранении запись останется неопубликованным черновиком.",en:"TMDB details filled. Saving will keep this entry as an unpublished draft."})[language]);
+    form.scrollIntoView({behavior:"smooth",block:"start"});
+  }
   return <section className="panel quick-external">
     <h2>{clean ? words.heading : t.heading}</h2><p className="hint">{clean ? words.intro : t.intro}</p>
+    {clean && <RutubeImporter language={language} onApply={applyRutubeImport} />}
     {editingRow && <p className="hint" role="status">{t.editing} ID {editingRow.id}</p>}
     {notice && <p className="hint" role="alert" aria-live="polite" style={{color:"#f4b77e",padding:"10px 0"}}>{notice}</p>}
     {duplicateRow && !editingRow && <div className="panel" role="status" style={{padding:14,marginBottom:12}}>
@@ -306,9 +336,9 @@ export default function QuickExternalMovie({language,onChange,mode="external"}) 
         </label>
         <label>{t.trailer}<input name="trailer_url" type="url" maxLength="2048" placeholder="https://www.youtube.com/watch?v=..."/></label>
       </div>
-      <label className="check"><input name="terms_confirmed" type="checkbox" required />{t.terms}</label>
+      <label className="check"><input name="terms_confirmed" type="checkbox" required={!rutubeDraft} />{t.terms}</label>
       <div className="form-actions">
-        <button type="submit" className="primary" disabled={busy||uploading}>{busy?t.saving:uploading?t.uploading:editingRow?t.saveEdit:t.submit}</button>
+        <button type="submit" className="primary" disabled={busy||uploading}>{busy?t.saving:uploading?t.uploading:editingRow?t.saveEdit:rutubeDraft?({hy:"Պահպանել որպես սևագիր",ru:"Сохранить как черновик",en:"Save as draft"}[language]):t.submit}</button>
         {editingRow && <button type="button" className="secondary" onClick={resetEditor} disabled={busy||uploading}>{t.cancel}</button>}
         {!cleanSeries && <button type="button" className="secondary" onClick={()=>{const input=formRef.current?.elements.namedItem("external_watch_url");const url=normalizeAdminWatchInput(input?.value?.trim(),mode);if(url && allowed(url)){input.value=url;window.open(url,"_blank","noopener,noreferrer");}else setNotice(({hy:"Մուտքագրիր ճիշտ HTTPS հղում կամ աջակցվող iframe կոդ։",ru:"Укажите корректный HTTPS URL или поддерживаемый iframe-код.",en:"Enter a valid HTTPS URL or supported iframe code."}[language]));}}>{({hy:"Փորձարկել հղումը",ru:"Проверить ссылку",en:"Test link"}[language])}</button>}
         {cleanSeries && <button type="button" className="secondary" onClick={testFirstEpisode}>{({hy:"Փորձարկել առաջին սերիան",ru:"Проверить первую серию",en:"Test first episode"}[language])}</button>}
