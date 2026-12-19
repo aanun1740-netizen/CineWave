@@ -42,22 +42,23 @@ function normalizeRutubeInput(raw) {
   const input = String(raw || "").trim();
   if (!input || input.length > 12000) return null;
   let candidate = input;
-  if (/<iframe\\b/i.test(input)) {
-    const match = input.match(/<iframe\\b[\\s\\S]*?\\bsrc\\s*=\\s*(["'])(https?:\\/\\/[^"'\\s]+)\\1[\\s\\S]*?>/i);
+  if (/<iframe\b/i.test(input)) {
+    const match = input.match(/<iframe\b[\s\S]*?\bsrc\s*=\s*(["'])(https?:\/\/[^"'\s]+)\1[\s\S]*?>/i);
     if (!match) return null;
     candidate = match[2];
   }
   try {
     const url = new URL(candidate);
     if (url.protocol !== "https:" || !["rutube.ru", "www.rutube.ru"].includes(url.hostname)) return null;
-    const match = url.pathname.match(/^\\/(?:video|play\\/embed)\\/([a-f0-9]{32})\\/?$/i);
+    const match = url.pathname.match(/^\/(?:video|play\/embed)\/([a-f0-9]{32})\/?$/i);
     if (!match) return null;
     return "https://rutube.ru/play/embed/" + match[1].toLowerCase();
   } catch {
     return null;
   }
 }
-\nexport default function RutubeImporter({ language = "en", onImported }) {
+
+export default function RutubeImporter({ language = "en", onImported }) {
   const t = copy[language] || copy.en;
   const [mode, setMode] = useState("search");
   const [value, setValue] = useState("");
@@ -86,7 +87,9 @@ function normalizeRutubeInput(raw) {
         data = await request({ action: "rutube_channel", url: value.trim() });
         setItems((data.videos || []).map(v => ({ ...v, source: "Rutube" })));
       } else {
-        const normalizedUrl = normalizeRutubeInput(value);\n        if (!normalizedUrl) throw new Error("Paste a Rutube video URL, embed URL, or complete iframe code.");\n        data = await request({ url: normalizedUrl });
+        const normalizedUrl = normalizeRutubeInput(value);
+        if (!normalizedUrl) throw new Error("Paste a Rutube video URL, embed URL, or complete iframe code.");
+        data = await request({ url: normalizedUrl });
         setItems(data.rutube ? [{ ...data.rutube, source: "Rutube" }] : []);
       }
       if (!((mode === "search" ? data.rutubeMatches : mode === "channel" ? data.videos : data.rutube) || []).length) setStatus(t.empty);
