@@ -48,7 +48,60 @@ export default function QuickExternalMovie({language,onChange,mode="external"}) 
   const [mediaType,setMediaType]=useState("movie");
   const cleanSeries = clean && mediaType === "tv";
   const [episodeError, setEpisodeError] = useState(null);
+  const [metadataBusy,setMetadataBusy]=useState(false);
+  const [metadataMatches,setMetadataMatches]=useState([]);
+  const [metadataStatus,setMetadataStatus]=useState("");
   const formRef=useRef(null);
+  function setField(name,value) {
+    const field=formRef.current?.elements.namedItem(name);
+    if(field) field.value=value==null?"":String(value);
+  }
+  async function findAndFillMetadata() {
+    if(metadataBusy)return;
+    const form=formRef.current;
+    const raw=String(form?.elements.namedItem("external_watch_url")?.value||"").trim();
+    const normalized=normalizeAdminWatchInput(raw,"clean");
+    if(!normalized){setMetadataStatus(({hy:"Նախ տեղադրիր Rutube-ի ճիշտ հղումը կամ iframe-ը։",ru:"Сначала вставьте корректную ссылку Rutube или iframe.",en:"Paste a valid Rutube URL or iframe first."})[language]);return;}
+    setMetadataBusy(true);setMetadataMatches([]);setMetadataStatus(({hy:"Փնտրում եմ Rutube-ի և TMDB-ի տվյալները…",ru:"Ищу данные Rutube и TMDB…",en:"Looking up Rutube and TMDB metadata…"})[language]);
+    try {
+      const {data,error}=await client.functions.invoke("rutube-import",{body:{url:normalized}});
+      if(error)throw error;
+      if(data?.error)throw Error(data.error);
+      const video=data?.rutube;
+      if(!video?.id)throw Error("Rutube did not return video metadata.");
+      setField("external_watch_url",normalized);
+      setField("title_en",video.title||"");
+      setField("overview_en",video.description||"");
+      if(video.thumbnail_url){setPosterUrl(video.thumbnail_url);setField("poster_path",video.thumbnail_url);}
+      setMetadataMatches(Array.isArray(data.matches)?data.matches:[]);
+      setMetadataStatus(({hy:"Rutube-ի տվյալները գտնվեցին։ Ընտրիր համապատասխան ֆիլմը կամ սերիալը՝ մնացած դաշտերն ավտոմատ լրացնելու համար։",ru:"Данные Rutube найдены. Выберите совпадающий фильм или сериал, чтобы автоматически заполнить остальные поля.",en:"Rutube data found. Choose the matching movie or series to fill the remaining fields automatically."})[language]);
+      if(!data.matches?.length) setMetadataStatus(({hy:"Գտնվեցին միայն Rutube-ի տվյալները․ TMDB-ում համապատասխան ֆիլմ չգտնվեց։ Վերնագիրն ու նկարագրությունը լրացված են, մնացածը պետք է ստուգել ձեռքով։",ru:"Найдены только данные Rutube: совпадение в TMDB не найдено. Название и описание заполнены; остальные поля проверьте вручную.",en:"Only Rutube metadata was found; no TMDB match. Title and description are filled. Verify the remaining fields manually."})[language]);
+    } catch(error) {
+      setMetadataStatus(error?.message||(({hy:"Չհաջողվեց գտնել տվյալները։",ru:"Не удалось получить данные.",en:"Could not retrieve metadata."})[language]));
+    } finally {setMetadataBusy(false);}
+  }
+  async function applyMetadataMatch(match) {
+    if(metadataBusy)return;
+    setMetadataBusy(true);setMetadataStatus(({hy:"Լրացնում եմ տվյալները…",ru:"Заполняю данные…",en:"Filling metadata…"})[language]);
+    try {
+      const {data,error}=await client.functions.invoke("rutube-import",{body:{action:"details",id:match.id,media_type:match.media_type}});
+      if(error)throw error;
+      if(data?.error)throw Error(data.error);
+      const d=data?.details;
+      if(!d)throw Error("TMDB did not return movie details.");
+      for(const name of ["title_en","title_ru","title_hy","overview_en","overview_ru","overview_hy","trailer_url"]) setField(name,d[name]||"");
+      setField("genres",Array.isArray(d.genres)?d.genres.join(", "):"");
+      setField("year",String(d.release_date||"").slice(0,4));
+      setField("media_type",d.media_type==="tv"?"tv":"movie");
+      setMediaType(d.media_type==="tv"?"tv":"movie");
+      const rutubeUrl=normalizeAdminWatchInput(formRef.current?.elements.namedItem("external_watch_url")?.value||"","clean");
+      if(d.media_type==="tv") setField("episode_urls","1/1 "+rutubeUrl);
+      if(d.poster_path){setPosterUrl(d.poster_path);setField("poster_path",d.poster_path);}
+      setMetadataMatches([]);
+      setMetadataStatus(({hy:"Պատրաստ է․ տվյալները լրացված են։ Ստուգիր դրանք, հաստատիր հրապարակման իրավունքը և պահպանիր։",ru:"Готово: данные заполнены. Проверьте их, подтвердите право публикации и сохраните.",en:"Done: fields are filled. Review them, confirm publishing rights, and save."})[language]);
+    } catch(error){setMetadataStatus(error?.message||"Metadata lookup failed.");}
+    finally{setMetadataBusy(false);}
+  }
   async function refreshList() {
     setListLoading(true);
     try {
@@ -68,6 +121,7 @@ export default function QuickExternalMovie({language,onChange,mode="external"}) 
     setPosterUrl("");
     setEditingRow(null);
     setDuplicateRow(null);
+    setMetadataMatches([]);setMetadataStatus("");
     setMediaType("movie");
   }
   function beginEdit(row) {
@@ -293,6 +347,19 @@ export default function QuickExternalMovie({language,onChange,mode="external"}) 
             placeholder={clean ? "https://vkvideo.ru/video-123_456" : mediaType==="tv"?"https://api.nextembed.ws/embed/tv/12345/1/1":"https://example.com/watch/film"}/>
           {!clean && <small className="hint">{({hy:"Կարող ես տեղադրել սովորական HTTPS հղում կամ աջակցվող հարթակի iframe կոդ։ Կոդից ավտոմատ կվերցվի վիդեոյի հասցեն։ KinoLab-ի առանձին փլեյերի համար օգտագործիր «Մաքուր փլեյերով ֆիլմ» բաժինը։",ru:"Вставьте HTTPS-ссылку или iframe-код поддерживаемого плеера: адрес видео извлечётся автоматически. Для просмотра внутри KinoLab используйте раздел «Фильм с чистым плеером».",en:"Paste a normal HTTPS link or supported player iframe code; KinoLab will extract the video URL. For playback inside KinoLab, use the separate Clean player movie section."}[language])}</small>}
           {clean && <small className="hint">{({hy:"Կարող ես տեղադրել VK Video, RUTUBE, OK, YouTube, Vimeo, Dailymotion, Internet Archive կամ NextEmbed-ի հղումը/iframe-ը։ Փլեյերի ներսի ապրանքանշանները մնում են աղբյուրի վերահսկողության տակ։",ru:"Поддерживаются VK Video, RUTUBE, OK, YouTube, Vimeo, Dailymotion, Internet Archive и NextEmbed (ссылка или iframe). Логотип внутри плеера контролируется провайдером.",en:"Supports VK Video, RUTUBE, OK, YouTube, Vimeo, Dailymotion, Internet Archive, NextEmbed URLs or iframe snippets. Provider player branding cannot be hidden."}[language])}</small>}
+          {clean && <div className="form-actions" style={{marginTop:10}}>
+            <button type="button" className="secondary" onClick={findAndFillMetadata} disabled={metadataBusy||busy||uploading}>
+              {metadataBusy?({hy:"Փնտրում է…",ru:"Поиск…",en:"Searching…"}[language]):({hy:"Ավտոմատ լրացնել տվյալները",ru:"Автоматически заполнить данные",en:"Auto-fill movie details"}[language])}
+            </button>
+          </div>}
+          {clean && metadataStatus && <p className="hint" role="status" aria-live="polite">{metadataStatus}</p>}
+          {clean && metadataMatches.length>0 && <div className="panel" style={{marginTop:10,padding:12}}>
+            <strong>{({hy:"Ընտրիր ճիշտ տարբերակը TMDB-ից",ru:"Выберите правильный вариант из TMDB",en:"Choose the correct TMDB match"}[language])}</strong>
+            {metadataMatches.slice(0,8).map(match=><div key={match.media_type+":"+match.id} className="form-actions" style={{justifyContent:"space-between",marginTop:8}}>
+              <span>{match.title} · {match.media_type==="tv"?"TV":"Movie"} · {String(match.release_date||"").slice(0,4)}</span>
+              <button type="button" className="secondary" disabled={metadataBusy} onClick={()=>applyMetadataMatch(match)}>{({hy:"Ընտրել",ru:"Выбрать",en:"Use this"}[language])}</button>
+            </div>)}
+          </div>}
         </label>
         <label hidden={mediaType!=="tv"} style={cleanSeries ? {gridColumn:"1 / -1"} : undefined}>{clean ? words.episodes : t.episodes}
           <textarea name="episode_urls" rows="5" placeholder={clean ? "1/1 https://…\n1/2 https://…" : "https://api.nextembed.ws/embed/tv/12345/1/2\nhttps://api.nextembed.ws/embed/tv/12345/1/3"} disabled={mediaType!=="tv"} required={cleanSeries}
