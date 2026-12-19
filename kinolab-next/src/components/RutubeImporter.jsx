@@ -6,7 +6,7 @@ const copy = {
     title: "Rutube-ից ներմուծում",
     help: "Որոնիր ֆիլմի անունով, տեղադրիր տեսանյութի հղումը կամ ամբողջ ալիքի հղումը։ Ընտրած տեսանյութերը կավելացվեն որպես չհրապարակված սևագիր՝ մաքուր փլեյերով։",
     search: "Ֆիլմի անունով որոնում", link: "Տեսանյութի հղում", channel: "Ալիքի հղում",
-    query: "Գրիր ֆիլմի անունը…", url: "Rutube տեսանյութի հղումը", channelUrl: "Rutube ալիքի հղումը",
+    query: "Գրիր ֆիլմի անունը…", url: "Rutube տեսանյութի հղումը կամ iframe կոդը", channelUrl: "Rutube ալիքի հղումը",
     find: "Որոնել", load: "Բեռնել տեսանյութերը", loading: "Սպասիր…", import: "Ներմուծել որպես սևագիր",
     imported: "Ավելացվեց սևագիր։ Ստուգիր տվյալները և իրավունքները, հետո խմբագրիր/հրապարակիր։",
     empty: "Արդյունք չի գտնվել։", channelName: "Ալիք", error: "Չհաջողվեց կատարել գործողությունը",
@@ -17,7 +17,7 @@ const copy = {
     title: "Импорт из Rutube",
     help: "Ищите по названию фильма, вставьте ссылку на видео или ссылку на весь канал. Выбранные видео добавляются как неопубликованные черновики с чистым плеером.",
     search: "Поиск по названию", link: "Ссылка на видео", channel: "Ссылка на канал",
-    query: "Введите название фильма…", url: "Ссылка на видео Rutube", channelUrl: "Ссылка на канал Rutube",
+    query: "Введите название фильма…", url: "Ссылка на видео Rutube или iframe-код", channelUrl: "Ссылка на канал Rutube",
     find: "Найти", load: "Загрузить видео", loading: "Загрузка…", import: "Импортировать как черновик",
     imported: "Черновик добавлен. Проверьте данные и права, затем отредактируйте/опубликуйте.",
     empty: "Ничего не найдено.", channelName: "Канал", error: "Не удалось выполнить действие",
@@ -28,7 +28,7 @@ const copy = {
     title: "Import from Rutube",
     help: "Search by movie title, paste a video URL, or provide a whole channel URL. Selected videos are added as unpublished clean-player drafts.",
     search: "Search by title", link: "Video URL", channel: "Channel URL",
-    query: "Enter a movie title…", url: "Rutube video URL", channelUrl: "Rutube channel URL",
+    query: "Enter a movie title…", url: "Rutube video URL or iframe code", channelUrl: "Rutube channel URL",
     find: "Search", load: "Load videos", loading: "Loading…", import: "Import as draft",
     imported: "Draft added. Check metadata and rights, then edit/publish it.",
     empty: "No results found.", channelName: "Channel", error: "Could not complete the action",
@@ -37,7 +37,27 @@ const copy = {
   }
 };
 
-export default function RutubeImporter({ language = "en", onImported }) {
+
+function normalizeRutubeInput(raw) {
+  const input = String(raw || "").trim();
+  if (!input || input.length > 12000) return null;
+  let candidate = input;
+  if (/<iframe\\b/i.test(input)) {
+    const match = input.match(/<iframe\\b[\\s\\S]*?\\bsrc\\s*=\\s*(["'])(https?:\\/\\/[^"'\\s]+)\\1[\\s\\S]*?>/i);
+    if (!match) return null;
+    candidate = match[2];
+  }
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== "https:" || !["rutube.ru", "www.rutube.ru"].includes(url.hostname)) return null;
+    const match = url.pathname.match(/^\\/(?:video|play\\/embed)\\/([a-f0-9]{32})\\/?$/i);
+    if (!match) return null;
+    return "https://rutube.ru/play/embed/" + match[1].toLowerCase();
+  } catch {
+    return null;
+  }
+}
+\nexport default function RutubeImporter({ language = "en", onImported }) {
   const t = copy[language] || copy.en;
   const [mode, setMode] = useState("search");
   const [value, setValue] = useState("");
@@ -66,7 +86,7 @@ export default function RutubeImporter({ language = "en", onImported }) {
         data = await request({ action: "rutube_channel", url: value.trim() });
         setItems((data.videos || []).map(v => ({ ...v, source: "Rutube" })));
       } else {
-        data = await request({ url: value.trim() });
+        const normalizedUrl = normalizeRutubeInput(value);\n        if (!normalizedUrl) throw new Error("Paste a Rutube video URL, embed URL, or complete iframe code.");\n        data = await request({ url: normalizedUrl });
         setItems(data.rutube ? [{ ...data.rutube, source: "Rutube" }] : []);
       }
       if (!((mode === "search" ? data.rutubeMatches : mode === "channel" ? data.videos : data.rutube) || []).length) setStatus(t.empty);
@@ -111,7 +131,7 @@ export default function RutubeImporter({ language = "en", onImported }) {
     </div>
     <form onSubmit={runSearch} className="form-grid">
       <label style={{ gridColumn: "1 / -1" }}>{mode === "search" ? t.query : mode === "link" ? t.url : t.channelUrl}
-        <input value={value} onChange={e => setValue(e.target.value)} required maxLength={2048} placeholder={mode === "search" ? t.query : mode === "link" ? "https://rutube.ru/video/…" : "https://rutube.ru/channel/…/videos/"} />
+        <input value={value} onChange={e => setValue(e.target.value)} required maxLength={2048} placeholder={mode === "search" ? t.query : mode === "link" ? "Rutube URL կամ ամբողջական iframe կոդ" : "https://rutube.ru/channel/…/videos/"} />
       </label>
       <button className="primary" type="submit" disabled={busy}>{busy ? t.loading : mode === "channel" ? t.load : t.find}</button>
     </form>
