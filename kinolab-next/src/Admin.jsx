@@ -7,7 +7,6 @@ import { adminEntries } from "./admin-translations";
 import Player from "./components/Player";
 import ArchiveImporter from "./components/ArchiveImporter";
 import QuickExternalMovie from "./components/QuickExternalMovie";
-import RutubeImporter from "./components/RutubeImporter";
 import AnalyticsDashboard from "./components/AnalyticsDashboard";
 import FeaturedFilmsEditor from "./components/FeaturedFilmsEditor";
 const table = new Map(adminEntries.map(([en, ru, hy]) => [en, { en, ru, hy }]));
@@ -756,7 +755,7 @@ export default function Admin() {
             {view === "archive" && <ArchiveImporter language={language} />}
             {view === "analytics" && <AnalyticsDashboard language={language} />}
             {view === "external" && <QuickExternalMovie language={language} onChange={() => loadMovies()} mode="external" />}
-            {view === "clean" && <><RutubeImporter language={language} onImported={() => loadMovies()} /><QuickExternalMovie language={language} onChange={() => loadMovies()} mode="clean" /></>}
+            {view === "clean" && <QuickExternalMovie language={language} onChange={() => loadMovies()} mode="clean" />}
             {view === "movies" && (
               <section>
                 <div className="toolbar">
